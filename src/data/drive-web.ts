@@ -350,7 +350,11 @@ export async function driveUploadFile(
   throw new Error('Drive upload did not complete.');
 }
 
-export async function driveDownloadFile(fileId: string, mimeType = ''): Promise<Blob> {
+export async function driveDownloadFile(
+  fileId: string,
+  mimeType = '',
+  onProgress?: (bytesLoaded: number, totalBytes: number) => void
+): Promise<Blob> {
   let webContentLink: string | undefined;
   try {
     const info = await driveGetFile(fileId);
@@ -371,8 +375,24 @@ export async function driveDownloadFile(fileId: string, mimeType = ''): Promise<
       const res = url.startsWith('http')
         ? await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } })
         : await driveFetch(url);
-      if (res.ok) return res.blob();
-      lastErr = `${res.status} ${await res.text()}`;
+      if (!res.ok) {
+        lastErr = `${res.status} ${await res.text()}`;
+        continue;
+      }
+      if (!res.body || !onProgress) return res.blob();
+      const contentLength = Number(res.headers.get('content-length') || 0) || 0;
+      const reader = res.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let received = 0;
+      // eslint-disable-next-line no-constant-condition
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value!);
+        received += value!.length;
+        onProgress(received, contentLength || received);
+      }
+      return new Blob(chunks, { type: res.headers.get('content-type') || 'application/octet-stream' });
     } catch (e) {
       lastErr = e instanceof Error ? e.message : String(e);
     }

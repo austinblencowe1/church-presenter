@@ -7739,8 +7739,8 @@ async function browserCloudInvoke(cmd,args={}){
       case 'gdrive_file_info':
         return {ok:true,...await driveWeb.getFile(args.fileId)};
       case 'gdrive_download_file': {
-        const blob=await driveWeb.downloadFile(args.fileId,args.mimeType||'');
-        return {ok:true,size:blob.size,dataBase64:bytesToB64(new Uint8Array(await blob.arrayBuffer()))};
+        const blob=await driveWeb.downloadFile(args.fileId,args.mimeType||'',args.onProgress);
+        return {ok:true,size:blob.size,blob};
       }
       case 'gdrive_download_thumbnail': {
         const blob=await driveWeb.downloadThumbnail(args.fileId);
@@ -8113,14 +8113,17 @@ async function syncChurchLibraries(rootFiles,{syncAssets=false}={}){
 }
 
 /* ---------- reading / writing the .cpres format ---------- */
-async function downloadDriveFile(f){
+async function downloadDriveFile(f,{onProgress}={}){
   // Drive media downloads can take longer than metadata sync, especially for
   // larger backgrounds. Keep the JS timeout aligned with Rust's 120 second HTTP timeout.
-  const res=await cloudCall('gdrive_download_file',{fileId:f.id,mimeType:f.mimeType||''},{timeoutMs:125000});
-  if(!res.dataBase64)throw cloudErr('Download failed');
+  const res=await cloudCall('gdrive_download_file',{fileId:f.id,mimeType:f.mimeType||'',...(!isDesktopRuntime()&&onProgress?{onProgress}:{})},{timeoutMs:125000});
+  let bytes;
+  if(res.blob)bytes=res.blob;                                   // web: blob streamed with progress
+  else if(res.dataBase64)bytes=b64ToBytes(res.dataBase64);      // desktop: base64 round-trip
+  else throw cloudErr('Download failed');
   let name=f.name||'file';
   if(f.mimeType===GSLIDES&&!/\.pptx$/i.test(name))name+='.pptx';
-  return new File([b64ToBytes(res.dataBase64)],name);
+  return new File([bytes],name);
 }
 /* .cpres ZIP v1: service.json plus media/<stable media id> entries. Stored entries keep
    the package dependency-free and make browser/Drive downloads deterministic. */
@@ -8784,16 +8787,16 @@ async function cloudOpenAsService(fileId){
   showDownloadModal();
   try{
     await withCloudLock('Downloading '+f.name+'…',async()=>{
-      const svc=await importCloudService(f);
+      const svc=await importCloudService(f,{onProgress:setDownloadProgress});
       if(!svc){toast('That service is already on this computer.');return}
       toast('Downloaded '+formatServiceTitle(svc)+'. It now works offline.');
     });
   }finally{hideDownloadModal();}
 }
-async function importCloudService(f,{quiet=false}={}){
+async function importCloudService(f,{quiet=false,onProgress}={}){
   if(services.some(s=>{const l=getLink(s);return l&&l.fileId===f.id}))return null;
   // Run the same import path as a locally selected .cpres file.
-  const svc=await importCpresFile(await downloadDriveFile(f),{name:f.name,id:f.cpresId||null,driveFile:f,activate:false,quiet:true});
+  const svc=await importCpresFile(await downloadDriveFile(f,{onProgress}),{name:f.name,id:f.cpresId||null,driveFile:f,activate:false,quiet:true});
   if(!svc)return null;
   if(!quiet)toast('Downloaded '+formatServiceTitle(svc)+'. It now works offline.');
   return svc;
