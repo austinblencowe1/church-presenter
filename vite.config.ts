@@ -10,10 +10,12 @@ const host = process.env.TAURI_DEV_HOST;
 const appVersion = JSON.parse(
   readFileSync(resolve(process.cwd(), "src-tauri/tauri.conf.json"), "utf8"),
 ).version;
+const isTauri = process.env.TAURI === "1" || process.env.TAURI_ENV_PLATFORM !== undefined;
+const base = isTauri ? "./" : "/church-presenter/app/";
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  base: "/church-presenter/app/",
+  base,
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
   },
