@@ -1227,8 +1227,8 @@ fn gdrive_upload_resumable(
     use std::io::{Read, Seek, SeekFrom};
 
     let file_size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
-    if file_size > 100 * 1024 * 1024 {
-        return Err("Upload must be 100 MB or smaller.".into());
+    if file_size > 2 * 1024 * 1024 * 1024 {
+        return Err("Upload must be 2 GB or smaller.".into());
     }
     let access = get_valid_access_token(app)?;
     let existing = existing_file_id.map(str::trim).filter(|s| !s.is_empty());
@@ -1713,8 +1713,8 @@ async fn gdrive_download_file(
         let tmp = GdriveTempFile::create(&app, "download")?;
         http_download(&url, &access, tmp.path())?;
         let bytes = std::fs::read(tmp.path()).map_err(|e| e.to_string())?;
-        if bytes.len() > 200 * 1024 * 1024 {
-            return Err("File is larger than 200 MB.".into());
+        if bytes.len() > 2 * 1024 * 1024 * 1024 {
+            return Err("File is larger than 2 GB.".into());
         }
         Ok(serde_json::json!({
             "ok": true,
@@ -1741,8 +1741,8 @@ async fn gdrive_upload_file(
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(data_base64)
             .map_err(|_| "Could not read upload data.".to_string())?;
-        if bytes.len() > 100 * 1024 * 1024 {
-            return Err("Upload must be 100 MB or smaller.".into());
+        if bytes.len() > 2 * 1024 * 1024 * 1024 {
+            return Err("Upload must be 2 GB or smaller.".into());
         }
         let access = get_valid_access_token(&app)?;
         let boundary = "cpres_boundary_7f3a9c21";
