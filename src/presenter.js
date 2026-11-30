@@ -1467,15 +1467,12 @@ function setStageHtmlWithTransition(stage,html){
     };
     current._fgTransitionClean=clean;
 
-    if(type==='wipe-left'){
-      if(typeof incomingWrap.animate==='function'){
-        incomingWrap.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0 0 0)'}],{duration,easing:'ease-in-out'}).onfinish=clean;
-      }else{
-        setTimeout(clean,duration+50);
-      }
-    }else if(type==='wipe-right'){
-      if(typeof incomingWrap.animate==='function'){
-        incomingWrap.animate([{clipPath:'inset(0 0 0 100%)'},{clipPath:'inset(0 0 0 0)'}],{duration,easing:'ease-in-out'}).onfinish=clean;
+    // For wipe transitions on sameBg, apply clipPath to the full slide container (.cv)
+    // so the background video/image also wipes, not just foreground elements
+    const slideContainer=current; // the .cv element
+    if(type==='wipe-left' || type==='wipe-right'){
+      if(typeof slideContainer.animate==='function'){
+        slideContainer.animate(slideTransitionFrames(type),{duration,easing:'ease-in-out'}).onfinish=clean;
       }else{
         setTimeout(clean,duration+50);
       }
@@ -1573,7 +1570,9 @@ function rStage(){
     Object.values(vpool).forEach(v=>{try{v.pause()}catch{}});
   }else{
     setStageHtmlWithTransition($('#stage'),`<div class="cv ${live?'lv':''}" ${slideTransitionAttrs(it,sls(it)[aj],aj)} title="Scroll over the preview to move through slides" style="position:relative">${sl(it,sls(it)[aj],ed,true,aj)}${ovHtml}<div class="bd ${live?'r':''}">${ed?'Editing '+e(partDisplayName(sls(it)[aj].n))+', Esc when done':(live?'Live':'Preview')+(clr?', screen cleared. Esc to show':'')}</div></div>`);
-    attachVideos();
+    // attachVideos() is now called inside setStageHtmlWithTransition for sameBg transitions
+    // to avoid re-attaching video and causing a flash on web
+    attachVideosNonSameBg();
     // Apply mute/volume for per-slide videos
     document.querySelectorAll('#stage video.slide-video,#stage video.el-video').forEach(v=>{
       v.playbackRate=Number(sls(it)[aj]?.videoMedia?.settings?.playbackRate)||1;
@@ -5945,6 +5944,46 @@ function attachVideos(){
   if(activeTransition&&currentSlot&&currentSlot!==slot&&currentSlot.dataset.vkey===k){
     let v=vpool[k];
     if(v&&v.paused)v.play().catch(()=>{});
+    return;
+  }
+
+  Object.entries(vpool).forEach(([key,v])=>{if(key!==k)v.pause()});
+  const currentPart=(sls(A)||[])[aj],currentBackground=currentPart?.ownBg?currentPart.bgMedia:(currentPart?.bgMedia||A.bgMedia),playbackRate=Number(currentBackground?.playbackRate)||1;
+  let v=vpool[k];
+  if(!v){v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.autoplay=true;v.preload='auto';vpool[k]=v}
+  if(v.dataset.src!==src){v.dataset.src=src;v.src=src}
+  v.playbackRate=playbackRate;
+  slot.appendChild(v);
+  if(v.paused)v.play().catch(()=>{});
+}
+// Attach videos only when NOT doing a same-bg transition (to avoid flash on web)
+function attachVideosNonSameBg(){
+  if(live&&document.body.classList.contains('presenter-mode')){
+    Object.values(vpool).forEach(v=>{try{v.pause()}catch{}});
+    return;
+  }
+
+  const activeTransition=document.querySelector('#stage .transition-overlay');
+  const slot=(activeTransition?activeTransition.querySelector('.vslot'):null)||document.querySelector('#stage .vslot');
+  if(!slot||!slot.dataset.vsrc)return;
+  const k=slot.dataset.vkey,src=slot.dataset.vsrc;
+
+  // If a transition is actively running with the same background video,
+  // the video is intentionally playing in the outgoing slide and will be moved into the new slide on finish.
+  const currentSlot=activeTransition?document.querySelector('#stage > :first-child .vslot'):null;
+  if(activeTransition&&currentSlot&&currentSlot!==slot&&currentSlot.dataset.vkey===k){
+    let v=vpool[k];
+    if(v&&v.paused)v.play().catch(()=>{});
+    return;
+  }
+
+  // Check if this is a same-bg transition by looking at the current slide
+  const current=activeTransition?document.querySelector('#stage > :first-child'):document.querySelector('#stage > :first-child');
+  const currentVKey=current?.querySelector('.vslot')?.dataset.vkey || current?.querySelector('video.bg-video')?.dataset.vkey || '';
+  const nextVKey=k;
+  const sameBgVideo=!!(currentVKey && nextVKey && currentVKey === nextVKey);
+  if(sameBgVideo){
+    // Same background video - don't re-attach, it's already in place from the transition
     return;
   }
 
