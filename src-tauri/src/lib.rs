@@ -2024,7 +2024,7 @@ pub fn run() {
             gdrive_upload_file,
             gdrive_trash_file,
             gdrive_delete_file,
-            gdrive_ensure_subfolder
+            gdrive_ensure_subfolder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

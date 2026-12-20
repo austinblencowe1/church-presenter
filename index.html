@@ -600,6 +600,22 @@ body.presenter-mode.presentation-mode #stage{display:none!important}
 .pv-scale input[type=range]{width:min(320px,40vw);margin:0;accent-color:#1f6f5c}
 
 
+.btn{padding:12px 16px;border-radius:6px;font-weight:600;font-size:14px;cursor:pointer;border:1px solid transparent;transition:background .15s,border-color .15s}
+.btn:disabled{opacity:.6;cursor:not-allowed}
+.btn-primary{background:#1f6f5c;color:#fff;border-color:#1f6f5c}
+.btn-primary:hover:not(:disabled){background:#1a5c4d}
+.btn-secondary{background:#30363d;color:#e6edf3;border-color:#30363d}
+.btn-secondary:hover:not(:disabled){background:#484f58}
+.btn-danger{background:#da3633;color:#fff;border-color:#da3633}
+.btn-danger:hover:not(:disabled){background:#b82a2a}
+.btn.active{background:#1f6f5c;border-color:#1f6f5c}
+#pv-remote{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:36px;height:36px;padding:0;border-radius:8px;font-size:16px;
+  background:#161b22;border:1px solid #30363d;color:#e6edf3;cursor:pointer;
+}
+#pv-remote:hover{background:#1f6f5c;border-color:#1f6f5c}
+
 
 /* UI scale (GUI only — not slide/song content) */
 :root{--ui-scale:1;--outline-w:240px;--strip-w:260px;--panel-w:300px;--pv-outline-w:180px}
@@ -877,7 +893,8 @@ kbd{display:inline-block;min-width:22px;text-align:center;padding:1px 6px;border
     <button type="button" data-c="black" id="pv-black">Black (B)</button>
     <button type="button" data-c="white" id="pv-white">White (W)</button>
     <button type="button" data-c="logo" id="pv-logo">Logo (L)</button>
-    <button type="button" id="pv-freeze-edit">Freeze &amp; Edit</button>
+    <button type="button" id="pv-remote" title="WiFi Remote Controller">📱</button>
+    <button type="button" id="pv-freeze-edit">Freeze & Edit</button>
     <button type="button" class="pri" id="pv-end">End presentation</button>
   </div>
   <nav class="pv-outline" id="pv-outline" aria-label="Order of Sections"></nav>
@@ -896,6 +913,7 @@ kbd{display:inline-block;min-width:22px;text-align:center;padding:1px 6px;border
     </label>
   </div>
 </div>
+
 <div id="toast" role="status"></div>
 
 
@@ -1282,6 +1300,26 @@ kbd{display:inline-block;min-width:22px;text-align:center;padding:1px 6px;border
       </section>
     </div>
     <footer class="logo-controls-footer"><p class="note">Changes apply to both the Logo (L) display and any added logo slide.</p></footer>
+  </div>
+</div>
+
+<div id="remote-modal" class="app-modal remote-overlay" hidden>
+  <div class="app-dialog remote-dialog" role="dialog" aria-modal="true" aria-labelledby="remote-title">
+    <header class="remote-header">
+      <div><p class="eyebrow">WIFI REMOTE CONTROLLER</p><h2 id="remote-title">Phone Remote</h2><p class="note">Control presentations from your phone on the same network.</p></div>
+      <button id="remote-close" class="pri" type="button">Done</button>
+    </header>
+    <div class="remote-body">
+      <div id="remote-stub" style="text-align:center;padding:40px 20px;color:#8b949e">
+        <h3 style="margin:0 0 12px;color:#e6edf3">Remote Server Rebuild In Progress</h3>
+        <p style="margin:0 0 16px">The WiFi remote controller is being rebuilt from scratch with a new architecture.</p>
+        <p style="margin:0 0 16px;font-size:0.9rem">Phase 2: Always-on HTTP server + mDNS + SSE on port 1421</p>
+        <button type="button" id="remote-stub-ok" class="pri" style="margin-top:16px">OK</button>
+      </div>
+      <div id="remote-content" hidden>
+        <!-- New remote UI will go here in Phase 3 -->
+      </div>
+    </div>
   </div>
 </div>
 

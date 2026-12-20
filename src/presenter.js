@@ -3391,6 +3391,15 @@ document.addEventListener('click',ev=>{
   }
   else if(d.openService!=null){
     saveState();activeService=+d.openService;S=cl(services[activeService].slides);sel=0;si=0;A=S[0];aj=0;document.body.classList.remove('home-mode');rAll();
+    // Emit Tauri event for remote controller
+    try{
+      if(window.__TAURI_INTERNALS__){
+        window.__TAURI_INTERNALS__.emit('service-changed', {
+          service_id: services[activeService]?.id || String(activeService),
+          title: services[activeService]?.name || 'Service'
+        });
+      }
+    }catch{}
   }
   else if(t.id=='services-btn'){saveState();homeShown=5;document.body.classList.add('home-mode');rHome();setPageTitle()}
   else if(t.id=='settings-btn'||t.id==='home-settings-btn'){
@@ -3711,18 +3720,42 @@ function formatElapsed(ms){
   return h>0?(`${h}:${mm}:${ss}`):(`${mm}:${ss}`);
 }
 function startPresentTimer(){
+  console.log('[presenter] startPresentTimer called');
   presentTimerStart=Date.now();
   const tick=()=>{
     const el=$('#pv-timer');
-    if(el)el.textContent=formatElapsed(Date.now()-presentTimerStart);
+    const elapsed=Date.now()-presentTimerStart;
+    console.log('[presenter] timer tick:', Math.floor(elapsed/1000));
+    if(el)el.textContent=formatElapsed(elapsed);
+    // Emit timer update for remote controller
+    try{
+      if(window.__TAURI_INTERNALS__){
+        window.__TAURI_INTERNALS__.emit('timer-update', {
+          running: true,
+          elapsed_seconds: Math.floor(elapsed/1000),
+          total_seconds: 0
+        });
+      }
+    }catch(e){console.error('[presenter] timer-update emit error:', e)}
   };
   tick();
   clearInterval(presentTimerId);
   presentTimerId=setInterval(tick,250);
 }
 function stopPresentTimer(){
+  console.log('[presenter] stopPresentTimer called');
   clearInterval(presentTimerId);presentTimerId=null;
   const el=$('#pv-timer');if(el)el.textContent='00:00';
+  // Emit timer stopped for remote controller
+  try{
+    if(window.__TAURI_INTERNALS__){
+      window.__TAURI_INTERNALS__.emit('timer-update', {
+        running: false,
+        elapsed_seconds: 0,
+        total_seconds: 0
+      });
+    }
+  }catch(e){console.error('[presenter] timer-update emit error:', e)}
 }
 
 function getFlatSlides(){
@@ -4245,6 +4278,12 @@ function pushAudienceClear(){
       b.classList.toggle('on',!!mode&&b.dataset.c===mode);
     });
   }catch{}
+  // Emit Tauri event for remote controller
+  try{
+    if(window.__TAURI_INTERNALS__){
+      window.__TAURI_INTERNALS__.emit('clear-mode-change', mode);
+    }
+  }catch{}
 }
 
 let _audiencePushTimer=null;
@@ -4285,6 +4324,31 @@ async function pushAudienceStage(){
       }
     }catch{}
     if(clr)pushAudienceClear();
+    // Emit Tauri event for remote controller
+    try{
+      if(window.__TAURI_INTERNALS__){
+        const mediaURLs={};
+        // Collect media URLs from the current slide
+        if(A&&A.ord){
+          const part=A.ord[aj];
+          if(part){
+            const slidePart=A.parts.find(p=>p.id===part);
+            if(slidePart&&slidePart.im){
+              slidePart.im.forEach((img,idx)=>{
+                if(img.src)mediaURLs[img.mediaId||`media-${idx}`]=img.src;
+              });
+            }
+          }
+        }
+        console.log('[presenter] Emitting stage-update:', {item: A?.t, part: part, mediaUrlsCount: Object.keys(mediaURLs).length, clearMode: clr});
+        window.__TAURI_INTERNALS__.emit('stage-update', {
+          item: A,
+          part: A&&A.ord?A.parts.find(p=>p.id===A.ord[aj]):null,
+          media_urls: mediaURLs,
+          clear_mode: clr||''
+        });
+      }
+    }catch(e){console.error('[presenter] stage-update emit error:', e)}
   }finally{
     _audiencePushInflight=false;
     if(_audiencePushPending){
@@ -4950,6 +5014,7 @@ async function freezeAudienceAndEdit(){
   }finally{if(button)button.disabled=false;}
 }
 
+
 async function resumeFrozenPresentation(){
   if(!audienceFrozen||presentStarting||presentEnding)return;
   presentStarting=true;
@@ -4991,6 +5056,33 @@ async function resumeFrozenPresentation(){
     rAll();
     toast(err?.message||'Could not resume Presenter View. Audience output remains frozen.');
   }finally{presentStarting=false;}
+}
+
+/* --- Remote Controller Modal --- */
+async function openRemoteModal(){
+  console.log('openRemoteModal called, body classes:', document.body.className, 'presenter-view hidden:', document.getElementById('presenter-view')?.hidden);
+  const modal=document.getElementById('remote-modal');
+  console.log('modal element:', modal, 'modal parent:', modal?.parentElement?.id);
+  const stub=document.getElementById('remote-stub');
+  const content=document.getElementById('remote-content');
+  const okBtn=document.getElementById('remote-stub-ok');
+  const closeBtn=document.getElementById('remote-close');
+
+  function closeModal(){
+    modal.hidden=true;
+    if(okBtn)okBtn.onclick=null;
+    if(closeBtn)closeBtn.onclick=null;
+    modal.onclick=null;
+  }
+
+  if(okBtn)okBtn.onclick=closeModal;
+  if(closeBtn)closeBtn.onclick=closeModal;
+  modal.onclick=(e)=>{if(e.target===modal)closeModal()};
+
+  stub.hidden=false;
+  content.hidden=true;
+  modal.hidden=false;
+  console.log('modal.hidden after:', modal.hidden, 'computed style:', window.getComputedStyle(modal).display, window.getComputedStyle(modal).zIndex, 'modal rect:', modal.getBoundingClientRect());
 }
 
 async function refocusPresenterWindow(){if(pptShowActive)return;
@@ -5536,6 +5628,7 @@ async function mDelete(id){const d=await mdb;if(!d)return;return new Promise(r=>
 async function mPutThumb(id,blob){const d=await thumbDb;if(!d)return;return new Promise(r=>{const t=d.transaction('thumbs','readwrite');t.objectStore('thumbs').put(blob,id);t.oncomplete=r;t.onerror=r})}
 async function mGetThumb(id){const d=await thumbDb;if(!d)return null;return new Promise(r=>{const q=d.transaction('thumbs').objectStore('thumbs').get(id);q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)})}
 async function mKeysThumb(){const d=await thumbDb;if(!d)return [];return new Promise(r=>{const q=d.transaction('thumbs').objectStore('thumbs').getAllKeys();q.onsuccess=()=>r(q.result||[]);q.onerror=()=>r([])})}
+
 let mediaMeta=[];
 try{mediaMeta=JSON.parse(localStorage.getItem('service-slides-media-meta')||'[]')}catch{mediaMeta=[]}
 function saveMediaMeta(){localStorage.setItem('service-slides-media-meta',JSON.stringify(mediaMeta))}
@@ -9222,6 +9315,15 @@ async function importCpresFile(file,{name,id,driveFile,activate=true,quiet=false
       document.body.classList.remove('home-mode');
       rAll();
       try{closeShareModal()}catch{}
+      // Emit Tauri event for remote controller
+      try{
+        if(window.__TAURI_INTERNALS__){
+          window.__TAURI_INTERNALS__.emit('service-changed', {
+            service_id: svc.id || String(activeService),
+            title: svc.name || 'Service'
+          });
+        }
+      }catch{}
     }else if(document.body.classList.contains('home-mode'))rHome();
     if(!quiet)toast('Imported '+formatServiceTitle(svc)+'.');
     return svc;
@@ -9396,6 +9498,21 @@ document.addEventListener('keydown',ev=>{
   try{
     const {listen}=await import('@tauri-apps/api/event');
     await listen('confirm-close',()=>{ask()});
+    await listen('remote-control',(event)=>{
+      const action=event.payload?.action;
+      if(!action)return;
+      switch(action){
+        case 'next':go(1);break;
+        case 'prev':go(-1);break;
+        case 'clear_black':clr='black';rStage();pushAudienceClear();break;
+        case 'clear_white':clr='white';rStage();pushAudienceClear();break;
+        case 'clear_logo':clr='logo';rStage();pushAudienceClear();break;
+        case 'clear_none':clr=null;rStage();pushAudienceClear();break;
+        case 'timer_start':startPresentTimer();break;
+        case 'timer_stop':stopPresentTimer();break;
+        case 'timer_reset':stopPresentTimer();const el=$('#pv-timer');if(el)el.textContent='00:00';break;
+      }
+    });
     await invoke('close_guard_ready');
     return;
   }catch(err){console.warn('Rust close guard unavailable, falling back to JS handler',err)}
@@ -10270,6 +10387,15 @@ $('#service-form').addEventListener('submit',ev=>{
   $('#service-form').reset();
   document.body.classList.remove('home-mode');
   rAll();
+  // Emit Tauri event for remote controller
+  try{
+    if(window.__TAURI_INTERNALS__){
+      window.__TAURI_INTERNALS__.emit('service-changed', {
+        service_id: svc.id || String(activeService),
+        title: svc.name || 'Service'
+      });
+    }
+  }catch{}
 });
 
 document.addEventListener('click',async ev=>{
@@ -10323,6 +10449,15 @@ document.addEventListener('click',async ev=>{
   saveState();
   rHome();
   toast('Service deleted.');
+  // Emit Tauri event for remote controller
+  try{
+    if(window.__TAURI_INTERNALS__){
+      window.__TAURI_INTERNALS__.emit('service-changed', {
+        service_id: services[activeService]?.id || String(activeService),
+        title: services[activeService]?.name || 'Service'
+      });
+    }
+  }catch{}
 
   if(fileId&&cloudReady()){
     cloudInvoke('gdrive_delete_file',{fileId}).then(res=>{
@@ -11207,8 +11342,17 @@ document.addEventListener('pointerdown',ev=>{
 });
 
 /* Presenter view controls */
+console.log('Attaching presenter view controls, pv-remote:', $('#pv-remote'), 'presenter-view hidden:', document.getElementById('presenter-view')?.hidden);
 $('#pv-end')?.addEventListener('click',()=>endPresent());
 $('#pv-freeze-edit')?.addEventListener('click',()=>freezeAudienceAndEdit());
+$('#pv-remote')?.addEventListener('click',()=>{
+  console.log('pv-remote clicked, live:', window.live, 'presenter-mode:', document.body.classList.contains('presenter-mode'), 'presentation-mode:', document.body.classList.contains('presentation-mode'));
+  try {
+    openRemoteModal();
+  } catch (e) {
+    console.error('openRemoteModal error:', e);
+  }
+});
 $('#pv-prev')?.addEventListener('click',()=>go(-1));
 $('#pv-next')?.addEventListener('click',()=>go(1));
 document.getElementById('presenter-view')?.addEventListener('click',ev=>{
@@ -16265,14 +16409,42 @@ if(!IS_AUDIENCE){(function(){
     tourDemo={name:'Tour Practice Service',date:new Date().toISOString().slice(0,10),tag:'',slides:[slide],team:defaultTeam(),lastEdited:Date.now(),_tourDemo:true};
     services=services.concat(tourDemo);activeService=services.length-1;S=cl(tourDemo.slides);sel=0;si=0;A=S[0];aj=0;serviceTagFilter='';
     document.body.classList.add('home-mode');document.body.classList.remove('presenter-mode','presentation-mode');rHome();
+    // Emit Tauri event for remote controller
+    try{
+      if(window.__TAURI_INTERNALS__){
+        window.__TAURI_INTERNALS__.emit('service-changed', {
+          service_id: tourDemo.id || String(activeService),
+          title: tourDemo.name || 'Service'
+        });
+      }
+    }catch{}
   }
-  function openDemo(){if(!tourDemo)return;activeService=services.indexOf(tourDemo);S=cl(tourDemo.slides);sel=0;si=0;A=S[0]||null;aj=0;tab='Structure';document.body.classList.remove('home-mode');rAll()}
-  function ensureTourSongInService(){
+  function openDemo(){if(!tourDemo)return;activeService=services.indexOf(tourDemo);S=cl(tourDemo.slides);sel=0;si=0;A=S[0]||null;aj=0;tab='Structure';document.body.classList.remove('home-mode');rAll()
+  // Emit Tauri event for remote controller
+  try{
+    if(window.__TAURI_INTERNALS__){
+      window.__TAURI_INTERNALS__.emit('service-changed', {
+        service_id: tourDemo.id || String(activeService),
+        title: tourDemo.name || 'Service'
+      });
+    }
+  }catch{}
+}
+function ensureTourSongInService(){
     if(!tourDemo||!tourSong)return;
     tourSong=LIB.find(x=>x.t==='Tour Example Song')||tourSong;
     let item=S.find(x=>x.k==='Song'&&x.t===tourSong.t);
     if(!item){item=fromLib(tourSong,0);S.push(item)}
-    tourDemo.slides=cl(S);activeService=services.indexOf(tourDemo);sel=S.indexOf(item);si=0;A=item;aj=0;tab='Structure';rAll();
+    tourDemo.slides=cl(S);activeService=services.indexOf(tourDemo);sel=S.indexOf(item);si=0;A=item;aj=0;tab='Structure';rAll()
+    // Emit Tauri event for remote controller
+    try{
+      if(window.__TAURI_INTERNALS__){
+        window.__TAURI_INTERNALS__.emit('service-changed', {
+          service_id: tourDemo.id || String(activeService),
+          title: tourDemo.name || 'Service'
+        });
+      }
+    }catch{}
   }
   function injectDemoPowerpoint(){
     if(!tourActive||!tourDemo||S.some(it=>it._tourPowerpoint))return;

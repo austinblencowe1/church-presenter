@@ -304,7 +304,7 @@ h3 {
   opacity: 1;
 }
 
-/* Presenter view */
+/* Prep overlay - moved after remote styles */
 .presenter-view {
   position: fixed;
   inset: 0;
@@ -464,6 +464,56 @@ h3 {
   border: 1px solid var(--ln);
   box-shadow: 0 16px 48px #0005;
   color: var(--ink);
+}
+
+/* Remote modal styles */
+.remote-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #0009;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+}
+.remote-dialog {
+  width: min(480px, 90vw);
+  max-height: 90vh;
+  overflow: auto;
+  border-radius: 12px;
+  background: var(--pn);
+  border: 1px solid var(--ln);
+  box-shadow: 0 16px 48px #0005;
+  color: var(--ink);
+}
+.remote-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--ln);
+}
+.remote-header .eyebrow {
+  margin: 0 0 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--mu);
+  letter-spacing: 0.08em;
+}
+.remote-header h2 {
+  margin: 0;
+  font-size: calc(16px * var(--ui-scale));
+  font-weight: 600;
+  color: var(--ink);
+}
+.remote-header .note {
+  margin: 0;
+  font-size: calc(12px * var(--ui-scale));
+  color: var(--mu);
+}
+.remote-body {
+  padding: 20px;
 }
 .prep-title {
   margin: 0 0 14px;
